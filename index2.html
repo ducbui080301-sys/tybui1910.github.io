@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tool Mini Nổ Hũ - Jackpot & Free Spins</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body { font-family: Arial; padding: 5px; background-color: #f5f5f5; color: #333; font-size:12px; }
+h2 { text-align: center; font-size: 16px; margin-bottom: 10px; }
+label { display: block; margin: 5px 0 3px; font-size: 12px; }
+input { width: 90%; padding: 5px; font-size: 12px; border-radius: 5px; border: 1px solid #ccc; }
+button { width: 80%; padding: 8px; font-size: 14px; background-color: #007bff; color: white; border: none; border-radius: 5px; margin-top:5px; }
+button:hover { background-color: #0056b3; }
+.result { margin-top: 10px; font-size: 12px; font-weight: bold; }
+.alert { color: #fff; background-color: #e74c3c; padding: 5px; border-radius: 5px; margin-top: 5px; text-align: center; font-size:12px; }
+canvas { margin-top: 10px; max-width: 100%; height:120px !important; }
+</style>
+</head>
+<body>
+<h2>Tool Mini Nổ Hũ</h2>
+
+<label>Số cuộn:</label>
+<input type="number" id="reels" value="6">
+
+<label>Số biểu tượng trung bình mỗi cuộn:</label>
+<input type="number" id="symbols" value="6">
+
+<label>Số Scatter mỗi cuộn:</label>
+<input type="number" id="scatter" value="1">
+
+<label>Số biểu tượng cần cho Jackpot:</label>
+<input type="number" id="jackpot" value="5">
+
+<label>Ngưỡng cảnh báo Jackpot (%):</label>
+<input type="number" id="threshold" value="0.01" step="0.001">
+
+<label>Số vòng lưu lịch sử:</label>
+<input type="number" id="historyLength" value="50" step="10">
+
+<button onclick="calculate()">Cập nhật ngay</button>
+<button onclick="exportCSV()">Xuất CSV</button>
+
+<div class="result" id="result"></div>
+
+<audio id="alertSound">
+  <source src="https://www.soundjay.com/buttons/sounds/beep-07.mp3" type="audio/mpeg">
+</audio>
+
+<canvas id="chart" height="120"></canvas>
+
+<script>
+let historyJackpot = [];
+let historyFreeSpin = [];
+let labels = [];
+const ctx = document.getElementById('chart').getContext('2d');
+
+const chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+        labels: labels,
+        datasets: [
+          { label: 'Jackpot (%)', data: historyJackpot, borderColor: '#007bff', backgroundColor: 'rgba(0,123,255,0.2)', fill:true, tension:0.3 },
+          { label: 'Free Spins (%)', data: historyFreeSpin, borderColor: '#28a745', backgroundColor: 'rgba(40,167,69,0.2)', fill:true, tension:0.3 }
+        ]
+    },
+    options: {
+        responsive: true,
+        scales: {
+            y: { beginAtZero: true, title: { display: true, text: 'Xác suất (%)', font:{size:10} } },
+            x: { title: { display: true, text: 'Vòng quay', font:{size:10} } }
+        },
+        plugins: { legend: { labels: { font: { size:10 } } } }
+    }
+});
+
+function calculate() {
+    let reels = parseInt(document.getElementById('reels').value);
+    let symbols = parseInt(document.getElementById('symbols').value);
+    let scatter = parseInt(document.getElementById('scatter').value);
+    let jackpotSymbols = parseInt(document.getElementById('jackpot').value);
+    let threshold = parseFloat(document.getElementById('threshold').value);
+    let historyLength = parseInt(document.getElementById('historyLength').value);
+
+    let p_scatter = scatter / symbols;
+
+    let prob_fs = 0;
+    function comb(n,k){if(k===0||k===n)return 1;if(k===1)return n;let res=1;for(let i=1;i<=k;i++){res*=(n-i+1)/i;}return res;}
+    for(let k=3;k<=reels;k++){prob_fs+=comb(reels,k)*Math.pow(p_scatter,k)*Math.pow(1-p_scatter,reels-k);}
+    let prob_fs_percent = prob_fs*100;
+
+    let prob_jackpot = Math.pow(1/symbols,jackpotSymbols);
+    let prob_jackpot_percent = prob_jackpot*100;
+
+    if(historyJackpot.length>=historyLength){ historyJackpot.shift(); historyFreeSpin.shift(); labels.shift(); }
+    historyJackpot.push(prob_jackpot_percent.toFixed(6));
+    historyFreeSpin.push(prob_fs_percent.toFixed(4));
+    labels.push('V'+(labels.length+1));
+
+    chart.update();
+
+    let output = `Xác suất Free Spins (3 Scatter): ${prob_fs_percent.toFixed(4)}%<br>` +
+                 `Xác suất Jackpot (${jackpotSymbols} biểu tượng giống nhau): ${prob_jackpot_percent.toFixed(6)}%`;
+
+    if(prob_jackpot_percent>=threshold){
+        output+=`<div class="alert">⚠️ Xác suất Jackpot cao!</div>`;
+        document.getElementById('alertSound').play().catch(()=>{});
+    }
+
+    document.getElementById('result').innerHTML=output;
+}
+
+function exportCSV(){
+    let csv = 'Vòng,Jackpot (%),Free Spins (%)\n';
+    for(let i=0;i<labels.length;i++){
+        csv += `${labels[i]},${historyJackpot[i]},${historyFreeSpin[i]}\n`;
+    }
+    let blob = new Blob([csv],{type:'text/csv'});
+    let url = URL.createObjectURL(blob);
+    let a = document.createElement('a');
+    a.href = url;
+    a.download = 'lich_su_no_hu_mini.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+setInterval(calculate,5000);
+calculate();
+</script>
+
+</body>
+</html>
